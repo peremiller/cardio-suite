@@ -4,10 +4,14 @@
  * Fail before confirming completion if browser storage is unavailable.
  */
 export function preserveDemoHandoff(storage, key, values) {
-  if (!storage || typeof storage.setItem !== "function" || !key || !values || typeof values !== "object" || Array.isArray(values)) {
+  if (!storage || typeof storage.setItem !== "function" || typeof storage.getItem !== "function" || !key || !values || typeof values !== "object" || Array.isArray(values)) {
     throw new Error("The demo intake could not be saved.");
   }
-  storage.setItem(key, JSON.stringify(values));
+  const serialized = JSON.stringify(values);
+  storage.setItem(key, serialized);
+  if (storage.getItem(key) !== serialized) {
+    throw new Error("The demo intake could not be verified in storage.");
+  }
   return true;
 }
 
