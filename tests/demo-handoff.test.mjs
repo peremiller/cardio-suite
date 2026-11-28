@@ -106,3 +106,23 @@ test("workspace navigation exposes active page and app loading announcements", (
   assert.match(app, /aria-current=\{active === id \? "page" : undefined\}/);
   assert.match(app, /className="loading-screen" role="status" aria-live="polite"/);
 });
+
+
+test("silent write refusal cannot confirm a demo handoff", () => {
+  const saved = "original sample draft";
+  const storage = { setItem() {}, getItem() { return saved; } };
+  assert.throws(() => preserveDemoHandoff(storage, "cardiosuite.draft.john", { notes: "sample" }), /verified in storage/);
+  assert.equal(storage.getItem(), saved);
+});
+
+test("missing readback support prevents an unverified storage write", () => {
+  let writes = 0;
+  const storage = { setItem() { writes++; } };
+  assert.throws(() => preserveDemoHandoff(storage, "cardiosuite.draft.john", { notes: "sample" }));
+  assert.equal(writes, 0);
+});
+
+test("readback exception prevents a successful demo handoff confirmation", () => {
+  const storage = { setItem() {}, getItem() { throw new Error("SecurityError"); } };
+  assert.throws(() => preserveDemoHandoff(storage, "cardiosuite.draft.john", { notes: "sample" }), /SecurityError/);
+});
