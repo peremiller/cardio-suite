@@ -126,3 +126,47 @@ test("readback exception prevents a successful demo handoff confirmation", () =>
   const storage = { setItem() {}, getItem() { throw new Error("SecurityError"); } };
   assert.throws(() => preserveDemoHandoff(storage, "cardiosuite.draft.john", { notes: "sample" }), /SecurityError/);
 });
+
+
+test("draft mutation handlers recheck storage and verify ordinary save and clear", () => {
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const start = app.indexOf("  function draftIsUnreadableNow()");
+  const end = app.indexOf("\n  return (", start);
+  assert.ok(start >= 0 && end > start);
+  const makeHandlers = new Function(
+    "localStorage", "draftKey", "values", "unreadableDraft", "setUnreadableDraft",
+    "notify", "setValues", "setSent", "onReady", "onStep", "redFlag",
+    "readDemoDraft", "preserveDemoHandoff",
+    app.slice(start, end) + "\nreturn {saveDraft, clearForm, sendHandoff};"
+  );
+  const values = Object.fromEntries(["systolic", "diastolic", "heartRate", "spo2", "weight", "height", "medications", "history", "notes"].map(key => [key, "demo"]));
+  for (const action of ["saveDraft", "clearForm", "sendHandoff"]) {
+    for (const mode of ["corrupt", "refuse", "valid"]) {
+      let raw = mode === "corrupt" ? "{broken" : JSON.stringify({...values, notes: "previous"});
+      const original = raw;
+      let mutations = 0, transitions = 0, locked = false;
+      const messages = [];
+      const storage = {
+        getItem: () => raw,
+        setItem: (_key, value) => { mutations++; if (mode === "valid") raw = value; },
+        removeItem: () => { mutations++; if (mode === "valid") raw = null; },
+      };
+      const advance = () => { transitions++; };
+      const handlers = makeHandlers(storage, "demo", values, false, value => { locked = value; },
+        (...args) => messages.push(args), advance, advance, advance, advance, false, readDemoDraft, preserveDemoHandoff);
+      handlers[action]();
+      if (mode === "corrupt") {
+        assert.equal(mutations, 0);
+        assert.equal(locked, true);
+      }
+      if (mode !== "valid") {
+        assert.equal(raw, original);
+        assert.equal(transitions, 0);
+        assert.equal(messages[0][1], "warning");
+      } else {
+        assert.equal(raw, action === "clearForm" ? null : JSON.stringify(values));
+        assert.notEqual(messages[0][1], "warning");
+      }
+    }
+  }
+});
