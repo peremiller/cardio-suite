@@ -466,13 +466,21 @@ function IntakeForm({ patient, activeStep, onStep, onReady, notify }) {
   }, [values.weight, values.height]);
   const redFlag = Number(values.systolic) >= 180 || Number(values.diastolic) >= 110 || Number(values.spo2) <= 90 || Number(values.heartRate) >= 120 || Number(values.heartRate) <= 40;
 
+  function draftIsUnreadableNow() {
+    if (unreadableDraft || readDemoDraft(localStorage, draftKey).unreadable) {
+      setUnreadableDraft(true);
+      return true;
+    }
+    return false;
+  }
+
   function saveDraft() {
-    if (unreadableDraft) {
+    if (draftIsUnreadableNow()) {
       notify("Existing demo draft is unreadable and was preserved; nothing saved.", "warning");
       return;
     }
     try {
-      localStorage.setItem(draftKey, JSON.stringify(values));
+      preserveDemoHandoff(localStorage, draftKey, values);
       notify("Draft saved in this browser only.");
     } catch {
       notify("Demo draft could not be saved; check browser storage.", "warning");
@@ -480,12 +488,13 @@ function IntakeForm({ patient, activeStep, onStep, onReady, notify }) {
   }
 
   function clearForm() {
-    if (unreadableDraft) {
+    if (draftIsUnreadableNow()) {
       notify("Existing demo draft is unreadable and was preserved; nothing cleared.", "warning");
       return;
     }
     try {
       localStorage.removeItem(draftKey);
+      if (localStorage.getItem(draftKey) !== null) throw new Error("Demo draft removal could not be verified.");
     } catch {
       notify("Demo draft could not be cleared; check browser storage.", "warning");
       return;
@@ -495,7 +504,7 @@ function IntakeForm({ patient, activeStep, onStep, onReady, notify }) {
   }
 
   function sendHandoff() {
-    if (unreadableDraft) {
+    if (draftIsUnreadableNow()) {
       notify("Existing demo draft is unreadable and was preserved; no handoff saved.", "warning");
       return;
     }
